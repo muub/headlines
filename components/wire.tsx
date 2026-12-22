@@ -19,8 +19,8 @@ function SourceColumn({ source, first }: { source: SourceFeed; first: boolean })
   return (
     <section
       aria-labelledby={`wire-${source.id}`}
-      className={`flex flex-col gap-4 border-b border-foreground py-6 lg:border-b-0 lg:px-5 ${
-        first ? 'lg:pl-0' : 'lg:border-l'
+      className={`flex flex-col gap-4 border-b border-foreground py-6 md:px-5 md:odd:pl-0 md:even:border-l lg:border-b-0 lg:pr-5 ${
+        first ? 'lg:pl-0' : 'lg:border-l lg:odd:pl-5'
       }`}
     >
       <h3 id={`wire-${source.id}`} className="border-b border-foreground pb-2 text-xs uppercase tracking-widest">
