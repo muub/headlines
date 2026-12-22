@@ -1,36 +1,31 @@
 const columns = [
   {
     kicker: 'The Rewrite',
-    title: 'Clickbait, Restated as Fact',
-    body: 'Headlines takes sensational, curiosity-baiting titles and rewrites them as informative old-school broadsheet headlines, so the point of a story is clear before you read it.',
+    body: 'Clickbait titles restated as plain, informative headlines.',
   },
   {
     kicker: 'The Aggregate',
-    title: 'One Story, Many Outlets',
-    body: 'Rather than relying on a single source, Headlines aggregates coverage of the same news across multiple outlets and brings it together for the reader.',
+    body: 'One story, gathered from many outlets in one place.',
   },
   {
     kicker: 'Why It Matters',
-    title: 'Less Noise, More News',
-    body: 'It cuts through the noise to deliver straight-to-the-point news, presented with historic broadsheet aesthetics in place of the clutter of the modern feed.',
+    body: 'Less noise, more news, without the clutter of the feed.',
   },
 ]
 
 export function Columns() {
   return (
-    <section aria-label="About the project" className="grid grid-cols-1 md:grid-cols-3">
+    <section aria-label="About the project" className="grid grid-cols-1 border-b border-foreground md:grid-cols-3">
       {columns.map((col, i) => (
-        <article
-          key={col.title}
-          className={`flex flex-col gap-3 border-b border-foreground py-8 md:border-b-0 md:px-6 md:py-10 ${
-            i > 0 ? 'md:border-l' : 'md:pl-0'
+        <p
+          key={col.kicker}
+          className={`flex flex-col gap-1 py-3 text-sm leading-relaxed text-pretty md:px-5 ${
+            i > 0 ? 'border-t border-border md:border-t-0 md:border-l md:border-foreground' : 'md:pl-0'
           } ${i === columns.length - 1 ? 'md:pr-0' : ''}`}
         >
-          <p className="text-xs uppercase tracking-widest">{col.kicker}</p>
-          <h3 className="text-2xl font-bold leading-snug text-balance">{col.title}</h3>
-          <div className="h-px w-12 bg-foreground" />
-          <p className={`leading-relaxed text-pretty ${i === 0 ? 'drop-cap' : ''}`}>{col.body}</p>
-        </article>
+          <span className="text-xs uppercase tracking-widest">{col.kicker}</span>
+          <span className="text-muted-foreground">{col.body}</span>
+        </p>
       ))}
     </section>
   )

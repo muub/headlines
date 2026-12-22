@@ -16,13 +16,22 @@ const dateFormat = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/New_York',
 })
 
-function SourceColumn({ source, first }: { source: SourceFeed; first: boolean }) {
+const LG_COLUMNS = 5
+
+// Rules between columns follow the grid position: two columns on tablets, five on desktop.
+function columnRuleClasses(index: number) {
+  const md = index % 2 === 0 ? 'md:border-l-0 md:pl-0 md:pr-5' : 'md:border-l md:pl-5 md:pr-0'
+  const lgColumn = index % LG_COLUMNS
+  const lgLeft = lgColumn === 0 ? 'lg:border-l-0 lg:pl-0' : 'lg:border-l lg:pl-5'
+  const lgRight = lgColumn === LG_COLUMNS - 1 ? 'lg:pr-0' : 'lg:pr-5'
+  return `${md} ${lgLeft} ${lgRight}`
+}
+
+function SourceColumn({ source, index }: { source: SourceFeed; index: number }) {
   return (
     <section
       aria-labelledby={`wire-${source.id}`}
-      className={`flex flex-col gap-4 border-b border-foreground py-6 md:px-5 md:odd:pl-0 md:even:border-l lg:border-b-0 lg:pr-5 ${
-        first ? 'lg:pl-0' : 'lg:border-l lg:odd:pl-5'
-      }`}
+      className={`flex flex-col gap-4 border-b border-foreground py-6 ${columnRuleClasses(index)}`}
     >
       <h3 id={`wire-${source.id}`} className="border-b border-foreground pb-2 text-xs uppercase tracking-widest">
         <a href={source.homepage} target="_blank" rel="noopener noreferrer" className="hover:underline">
@@ -56,6 +65,11 @@ function SourceColumn({ source, first }: { source: SourceFeed; first: boolean })
               >
                 {item.title}
               </a>
+              {item.summary && (
+                <p className={`text-sm leading-relaxed text-pretty text-muted-foreground ${i === 0 ? 'line-clamp-5' : 'line-clamp-3'}`}>
+                  {item.summary}
+                </p>
+              )}
               {item.publishedAt && (
                 <time dateTime={item.publishedAt} className="text-xs italic text-muted-foreground">
                   {timeFormat.format(new Date(item.publishedAt))}
@@ -90,7 +104,7 @@ export async function Wire() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5">
         {sources.map((source, i) => (
-          <SourceColumn key={source.id} source={source} first={i === 0} />
+          <SourceColumn key={source.id} source={source} index={i} />
         ))}
       </div>
     </section>
