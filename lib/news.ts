@@ -63,7 +63,9 @@ const SOURCES: SourceConfig[] = [
 ]
 
 const HEADLINES_PER_SOURCE = 6
+const RANKING_POOL_PER_SOURCE = 25
 const REVALIDATE_SECONDS = 600
+const USER_AGENT = 'Mozilla/5.0 (compatible; HeadlinesReader/1.0)'
 
 const ENTITIES: Record<string, string> = {
   amp: '&',
@@ -146,25 +148,145 @@ function parseItems(xml: string, source: SourceConfig): Headline[] {
 
   return headlines
     .sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? ''))
-    .slice(0, HEADLINES_PER_SOURCE)
+    .slice(0, RANKING_POOL_PER_SOURCE)
 }
 
-async function fetchSource(source: SourceConfig): Promise<SourceFeed> {
+type FetchedSource = Omit<SourceFeed, 'headlines'> & { pool: Headline[] }
+
+async function fetchSource(source: SourceConfig): Promise<FetchedSource> {
   const base = { id: source.id, name: source.name, homepage: source.homepage }
   try {
     const res = await fetch(source.feedUrl, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; HeadlinesReader/1.0)' },
+      headers: { 'User-Agent': USER_AGENT },
       next: { revalidate: REVALIDATE_SECONDS },
       signal: AbortSignal.timeout(10_000),
     })
-    if (!res.ok) return { ...base, headlines: [], ok: false }
-    const headlines = parseItems(await res.text(), source)
-    return { ...base, headlines, ok: headlines.length > 0 }
+    if (!res.ok) return { ...base, pool: [], ok: false }
+    const pool = parseItems(await res.text(), source)
+    return { ...base, pool, ok: pool.length > 0 }
   } catch {
-    return { ...base, headlines: [], ok: false }
+    return { ...base, pool: [], ok: false }
   }
 }
 
-export async function getWire(): Promise<SourceFeed[]> {
-  return Promise.all(SOURCES.map(fetchSource))
+const STOPWORDS = new Set(
+  `the a an and or but of in on at to for from by with as is are was were be been has have had it its this that
+  these those into over after before amid about against than more most new says say said will would could can may
+  what who why how when where which their they them his her he she you your our we not no up out off just still
+  first last year years day days week news live update updates report reports latest top video watch here`.split(/\s+/),
+)
+
+function keywords(title: string) {
+  return new Set(
+    title
+      .toLowerCase()
+      .replace(/['’]s\b/g, '')
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length > 2 && !STOPWORDS.has(w))
+      .map((w) => (w.length > 4 && w.endsWith('s') ? w.slice(0, -1) : w)),
+  )
+}
+
+function sameStory(a: Set<string>, b: Set<string>) {
+  let shared = 0
+  for (const w of a) if (b.has(w)) shared++
+  const union = a.size + b.size - shared
+  return shared >= 2 && shared / union >= 0.18
+}
+
+type Candidate = Headline & { sourceId: string; sourceName: string; terms: Set<string> }
+
+export type FrontPage = {
+  headline: Headline & { image: string }
+  sourceId: string
+  sourceName: string
+  alsoCovering: { sourceName: string; title: string; link: string }[]
+}
+
+async function fetchArticleImage(link: string): Promise<string | null> {
+  try {
+    const res = await fetch(link, {
+      headers: { 'User-Agent': USER_AGENT },
+      next: { revalidate: REVALIDATE_SECONDS },
+      signal: AbortSignal.timeout(5_000),
+    })
+    if (!res.ok) return null
+    const html = (await res.text()).slice(0, 200_000)
+    const match =
+      html.match(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]+content=["']([^"']+)["']/i) ??
+      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|twitter:image)["']/i)
+    const url = match ? decodeEntities(match[1]) : null
+    return url && isSafeLink(url) ? url : null
+  } catch {
+    return null
+  }
+}
+
+// The front-page story is the one the most outlets are carrying right now,
+// with a small boost for freshness. It must have a photograph: if no version
+// in the feeds carries one, the article page's og:image is used, and failing
+// that the next-ranked story is tried.
+async function pickFrontPage(sources: FetchedSource[]): Promise<FrontPage | null> {
+  const candidates: Candidate[] = sources.flatMap((s) =>
+    s.pool.map((h) => ({ ...h, sourceId: s.id, sourceName: s.name, terms: keywords(h.title) })),
+  )
+  const now = Date.now()
+
+  const ranked = candidates
+    .map((c) => {
+      const coverage = candidates.filter((o) => o !== c && sameStory(c.terms, o.terms))
+      const outlets = new Set([c.sourceId, ...coverage.map((o) => o.sourceId)])
+      const hoursOld = c.publishedAt ? (now - new Date(c.publishedAt).getTime()) / 3_600_000 : 24
+      const score = outlets.size * 10 + coverage.length + Math.max(0, 6 - hoursOld) / 2
+      return { lead: c, coverage, score }
+    })
+    .sort((a, b) => b.score - a.score)
+
+  const triedStories: Set<string>[] = []
+  for (const { lead, coverage } of ranked) {
+    if (triedStories.some((terms) => sameStory(terms, lead.terms))) continue
+    triedStories.push(lead.terms)
+    if (triedStories.length > 4) break
+
+    const versions = [lead, ...coverage]
+    let chosen = versions.find((v) => v.image) ?? null
+    let image = chosen?.image ?? null
+    for (const v of chosen ? [] : versions) {
+      image = await fetchArticleImage(v.link)
+      if (image) {
+        chosen = v
+        break
+      }
+    }
+    if (chosen && image) return toFrontPage(chosen, image, versions)
+  }
+
+  const fallback = candidates.find((c) => c.image)
+  return fallback?.image ? toFrontPage(fallback, fallback.image, [fallback]) : null
+}
+
+function toFrontPage(chosen: Candidate, image: string, versions: Candidate[]): FrontPage {
+  const seenOutlets = new Set([chosen.sourceId])
+  const alsoCovering = versions.filter((v) => {
+    if (seenOutlets.has(v.sourceId)) return false
+    seenOutlets.add(v.sourceId)
+    return true
+  })
+  return {
+    headline: { title: chosen.title, link: chosen.link, image, publishedAt: chosen.publishedAt },
+    sourceId: chosen.sourceId,
+    sourceName: chosen.sourceName,
+    alsoCovering: alsoCovering.map((v) => ({ sourceName: v.sourceName, title: v.title, link: v.link })),
+  }
+}
+
+export async function getWire(): Promise<{ sources: SourceFeed[]; frontPage: FrontPage | null }> {
+  const fetched = await Promise.all(SOURCES.map(fetchSource))
+  const frontPage = await pickFrontPage(fetched)
+
+  const sources = fetched.map(({ pool, ...source }) => ({
+    ...source,
+    headlines: pool.filter((h) => h.link !== frontPage?.headline.link).slice(0, HEADLINES_PER_SOURCE),
+  }))
+  return { sources, frontPage }
 }

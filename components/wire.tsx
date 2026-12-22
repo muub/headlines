@@ -1,3 +1,4 @@
+import { FrontPageStory } from '@/components/front-page-story'
 import { getWire, type SourceFeed } from '@/lib/news'
 
 const timeFormat = new Intl.DateTimeFormat('en-US', {
@@ -19,8 +20,8 @@ function SourceColumn({ source, first }: { source: SourceFeed; first: boolean })
   return (
     <section
       aria-labelledby={`wire-${source.id}`}
-      className={`flex flex-col gap-4 border-b border-foreground py-6 lg:border-b-0 lg:px-5 ${
-        first ? 'lg:pl-0' : 'lg:border-l'
+      className={`flex flex-col gap-4 border-b border-foreground py-6 md:px-5 md:odd:pl-0 md:even:border-l lg:border-b-0 lg:pr-5 ${
+        first ? 'lg:pl-0' : 'lg:border-l lg:odd:pl-5'
       }`}
     >
       <h3 id={`wire-${source.id}`} className="border-b border-foreground pb-2 text-xs uppercase tracking-widest">
@@ -71,7 +72,7 @@ function SourceColumn({ source, first }: { source: SourceFeed; first: boolean })
 }
 
 export async function Wire() {
-  const sources = await getWire()
+  const { sources, frontPage } = await getWire()
 
   return (
     <section aria-labelledby="wire-heading" className="flex flex-col border-t-4 border-double border-foreground pt-8">
@@ -84,6 +85,8 @@ export async function Wire() {
           {dateFormat.format(new Date())} &middot; Drawn from public feeds, refreshed every ten minutes
         </p>
       </div>
+
+      {frontPage && <FrontPageStory story={frontPage} />}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5">
         {sources.map((source, i) => (
