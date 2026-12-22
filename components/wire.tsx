@@ -1,4 +1,5 @@
 import { FrontPageStory } from '@/components/front-page-story'
+import { OriginalTitle } from '@/components/original-title'
 import { getWire, type SourceFeed } from '@/lib/news'
 
 const timeFormat = new Intl.DateTimeFormat('en-US', {
@@ -65,6 +66,7 @@ function SourceColumn({ source, index }: { source: SourceFeed; index: number }) 
               >
                 {item.title}
               </a>
+              <OriginalTitle title={item.originalTitle} />
               {item.summary && (
                 <p className={`text-sm leading-relaxed text-pretty text-muted-foreground ${i === 0 ? 'line-clamp-5' : 'line-clamp-3'}`}>
                   {item.summary}
