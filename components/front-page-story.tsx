@@ -1,3 +1,4 @@
+import { OriginalTitle } from '@/components/original-title'
 import type { FrontPage } from '@/lib/news'
 
 const timeFormat = new Intl.DateTimeFormat('en-US', {
@@ -39,6 +40,7 @@ export function FrontPageStory({ story }: { story: FrontPage }) {
             {headline.title}
           </a>
         </h3>
+        <OriginalTitle title={headline.originalTitle} />
         {headline.summary && <p className="text-lg leading-relaxed text-pretty">{headline.summary}</p>}
         <p className="text-sm italic text-muted-foreground">
           {sourceName}
@@ -65,6 +67,7 @@ export function FrontPageStory({ story }: { story: FrontPage }) {
                   >
                     {item.title}
                   </a>
+                  <OriginalTitle title={item.originalTitle} />
                 </li>
               ))}
             </ul>

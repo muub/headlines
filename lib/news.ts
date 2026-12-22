@@ -1,5 +1,9 @@
+import { rewriteTitle } from '@/lib/rewrite'
+
 export type Headline = {
   title: string
+  // The outlet's own wording, set only when the title has been rewritten.
+  originalTitle: string | null
   link: string
   summary: string | null
   image: string | null
@@ -183,6 +187,7 @@ function parseItems(xml: string, source: SourceConfig): Headline[] {
     const parsed = pubDate ? new Date(pubDate) : null
     headlines.push({
       title,
+      originalTitle: null,
       link,
       summary: source.viaGoogleNews ? null : readSummary(item, title),
       image: readImage(item),
@@ -245,7 +250,7 @@ export type FrontPage = {
   outletCount: number
   sourceId: string
   sourceName: string
-  alsoCovering: { sourceName: string; title: string; link: string }[]
+  alsoCovering: (Pick<Headline, 'title' | 'originalTitle' | 'link'> & { sourceName: string })[]
 }
 
 async function fetchArticleImage(link: string): Promise<string | null> {
@@ -322,11 +327,54 @@ function toFrontPage(chosen: Candidate, image: string, versions: Candidate[]): F
   // Borrow a snippet from another outlet's version when the chosen one has none.
   const summary = chosen.summary ?? versions.find((v) => v.summary)?.summary ?? null
   return {
-    headline: { title: chosen.title, link: chosen.link, summary, image, publishedAt: chosen.publishedAt },
+    headline: {
+      title: chosen.title,
+      originalTitle: null,
+      link: chosen.link,
+      summary,
+      image,
+      publishedAt: chosen.publishedAt,
+    },
     outletCount: seenOutlets.size,
     sourceId: chosen.sourceId,
     sourceName: chosen.sourceName,
-    alsoCovering: alsoCovering.map((v) => ({ sourceName: v.sourceName, title: v.title, link: v.link })),
+    alsoCovering: alsoCovering.map((v) => ({
+      sourceName: v.sourceName,
+      title: v.title,
+      originalTitle: null,
+      link: v.link,
+    })),
+  }
+}
+
+// Runs after ranking, which compares the outlets' own words, and covers only the
+// headlines on the page. Each is rewritten from its own feed entry, because the
+// front page may show a summary borrowed from another outlet.
+async function rewriteShown(fetched: FetchedSource[], sources: SourceFeed[], frontPage: FrontPage | null) {
+  const entries = new Map(fetched.flatMap((s) => s.pool.map((h) => [h.link, h] as const)))
+  const shown = new Set([
+    ...sources.flatMap((s) => s.headlines.map((h) => h.link)),
+    ...(frontPage ? [frontPage.headline.link, ...frontPage.alsoCovering.map((h) => h.link)] : []),
+  ])
+  const rewrites = new Map(
+    await Promise.all(
+      [...shown].map(async (link) => {
+        const entry = entries.get(link)
+        return [link, entry ? await rewriteTitle(entry) : null] as const
+      }),
+    ),
+  )
+  const apply = <T extends Pick<Headline, 'title' | 'originalTitle' | 'link'>>(item: T): T => {
+    const title = rewrites.get(item.link)
+    return title && title !== item.title ? { ...item, title, originalTitle: item.title } : item
+  }
+  return {
+    sources: sources.map((s) => ({ ...s, headlines: s.headlines.map(apply) })),
+    frontPage: frontPage && {
+      ...frontPage,
+      headline: apply(frontPage.headline),
+      alsoCovering: frontPage.alsoCovering.map(apply),
+    },
   }
 }
 
@@ -338,5 +386,5 @@ export async function getWire(): Promise<{ sources: SourceFeed[]; frontPage: Fro
     ...source,
     headlines: pool.filter((h) => h.link !== frontPage?.headline.link).slice(0, HEADLINES_PER_SOURCE),
   }))
-  return { sources, frontPage }
+  return rewriteShown(fetched, sources, frontPage)
 }
