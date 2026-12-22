@@ -1,6 +1,7 @@
 export type Headline = {
   title: string
   link: string
+  summary: string | null
   image: string | null
   publishedAt: string | null
 }
@@ -19,7 +20,8 @@ type SourceConfig = {
   homepage: string
   feedUrl: string
   // Google News appends " - Outlet" to every title; strip it for a clean headline.
-  stripSuffix?: boolean
+  // Its descriptions only repeat the title as a link, so they are not used as snippets.
+  viaGoogleNews?: boolean
 }
 
 const googleNewsSite = (domain: string) =>
@@ -33,14 +35,20 @@ const SOURCES: SourceConfig[] = [
     name: 'Associated Press',
     homepage: 'https://apnews.com',
     feedUrl: googleNewsSite('apnews.com'),
-    stripSuffix: true,
+    viaGoogleNews: true,
   },
   {
     id: 'reuters',
     name: 'Reuters',
     homepage: 'https://www.reuters.com',
     feedUrl: googleNewsSite('reuters.com'),
-    stripSuffix: true,
+    viaGoogleNews: true,
+  },
+  {
+    id: 'nyt',
+    name: 'The New York Times',
+    homepage: 'https://www.nytimes.com',
+    feedUrl: 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml',
   },
   {
     id: 'npr',
@@ -60,9 +68,35 @@ const SOURCES: SourceConfig[] = [
     homepage: 'https://www.pbs.org/newshour',
     feedUrl: 'https://www.pbs.org/newshour/feeds/rss/headlines',
   },
+  {
+    id: 'abc',
+    name: 'ABC News',
+    homepage: 'https://abcnews.go.com',
+    feedUrl: 'https://abcnews.go.com/abcnews/topstories',
+  },
+  {
+    id: 'cbs',
+    name: 'CBS News',
+    homepage: 'https://www.cbsnews.com',
+    feedUrl: 'https://www.cbsnews.com/latest/rss/main',
+  },
+  {
+    id: 'nbc',
+    name: 'NBC News',
+    homepage: 'https://www.nbcnews.com',
+    feedUrl: 'https://feeds.nbcnews.com/nbcnews/public/news',
+  },
+  {
+    id: 'aljazeera',
+    name: 'Al Jazeera',
+    homepage: 'https://www.aljazeera.com',
+    feedUrl: 'https://www.aljazeera.com/xml/rss/all.xml',
+  },
 ]
 
-const HEADLINES_PER_SOURCE = 6
+const HEADLINES_PER_SOURCE = 5
+const SUMMARY_MAX_CHARS = 240
+const MAX_ALSO_COVERING = 6
 const RANKING_POOL_PER_SOURCE = 25
 const REVALIDATE_SECONDS = 600
 const USER_AGENT = 'Mozilla/5.0 (compatible; HeadlinesReader/1.0)'
@@ -116,6 +150,15 @@ function readImage(item: string): string | null {
   return url.replace(/(ichef\.bbci\.co\.uk\/ace\/standard\/)240\//, '$1480/')
 }
 
+function readSummary(item: string, title: string): string | null {
+  const text = readTag(item, 'description')
+  if (!text || text.length < 30) return null
+  if (text.toLowerCase().startsWith(title.toLowerCase())) return null
+  if (text.length <= SUMMARY_MAX_CHARS) return text
+  const cut = text.slice(0, SUMMARY_MAX_CHARS)
+  return `${cut.slice(0, cut.lastIndexOf(' ')).replace(/[\s,;:.-]+$/, '')}…`
+}
+
 function parseItems(xml: string, source: SourceConfig): Headline[] {
   const items = xml.match(/<item[\s>][\s\S]*?<\/item>/gi) ?? []
   const seen = new Set<string>()
@@ -126,7 +169,7 @@ function parseItems(xml: string, source: SourceConfig): Headline[] {
     const link = readTag(item, 'link')
     if (!title || !link || !isSafeLink(link)) continue
 
-    if (source.stripSuffix) {
+    if (source.viaGoogleNews) {
       const outlet = readTag(item, 'source')
       const suffix = outlet ? ` - ${outlet}` : null
       if (suffix && title.endsWith(suffix)) title = title.slice(0, -suffix.length).trim()
@@ -141,6 +184,7 @@ function parseItems(xml: string, source: SourceConfig): Headline[] {
     headlines.push({
       title,
       link,
+      summary: source.viaGoogleNews ? null : readSummary(item, title),
       image: readImage(item),
       publishedAt: parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString() : null,
     })
@@ -198,6 +242,7 @@ type Candidate = Headline & { sourceId: string; sourceName: string; terms: Set<s
 
 export type FrontPage = {
   headline: Headline & { image: string }
+  outletCount: number
   sourceId: string
   sourceName: string
   alsoCovering: { sourceName: string; title: string; link: string }[]
@@ -267,13 +312,18 @@ async function pickFrontPage(sources: FetchedSource[]): Promise<FrontPage | null
 
 function toFrontPage(chosen: Candidate, image: string, versions: Candidate[]): FrontPage {
   const seenOutlets = new Set([chosen.sourceId])
-  const alsoCovering = versions.filter((v) => {
-    if (seenOutlets.has(v.sourceId)) return false
-    seenOutlets.add(v.sourceId)
-    return true
-  })
+  const alsoCovering = versions
+    .filter((v) => {
+      if (seenOutlets.has(v.sourceId)) return false
+      seenOutlets.add(v.sourceId)
+      return true
+    })
+    .slice(0, MAX_ALSO_COVERING)
+  // Borrow a snippet from another outlet's version when the chosen one has none.
+  const summary = chosen.summary ?? versions.find((v) => v.summary)?.summary ?? null
   return {
-    headline: { title: chosen.title, link: chosen.link, image, publishedAt: chosen.publishedAt },
+    headline: { title: chosen.title, link: chosen.link, summary, image, publishedAt: chosen.publishedAt },
+    outletCount: seenOutlets.size,
     sourceId: chosen.sourceId,
     sourceName: chosen.sourceName,
     alsoCovering: alsoCovering.map((v) => ({ sourceName: v.sourceName, title: v.title, link: v.link })),

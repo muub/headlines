@@ -8,8 +8,7 @@ const timeFormat = new Intl.DateTimeFormat('en-US', {
 })
 
 export function FrontPageStory({ story }: { story: FrontPage }) {
-  const { headline, sourceName, alsoCovering } = story
-  const outletCount = alsoCovering.length + 1
+  const { headline, sourceName, alsoCovering, outletCount } = story
 
   return (
     <article aria-labelledby="front-page-headline" className="grid grid-cols-1 gap-6 border-b-4 border-double border-foreground py-8 lg:grid-cols-5 lg:gap-8">
@@ -19,7 +18,7 @@ export function FrontPageStory({ story }: { story: FrontPage }) {
         rel="noopener noreferrer"
         tabIndex={-1}
         aria-hidden="true"
-        className="block border border-foreground lg:col-span-3"
+        className="block self-start border border-foreground lg:col-span-3"
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- remote images come from many outlet CDNs */}
         <img
@@ -40,6 +39,7 @@ export function FrontPageStory({ story }: { story: FrontPage }) {
             {headline.title}
           </a>
         </h3>
+        {headline.summary && <p className="text-lg leading-relaxed text-pretty">{headline.summary}</p>}
         <p className="text-sm italic text-muted-foreground">
           {sourceName}
           {headline.publishedAt && (
