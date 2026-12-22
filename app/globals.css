@@ -1,0 +1,73 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: var(--font-caslon), 'Libre Caslon Text', Georgia, serif;
+  --font-serif: var(--font-caslon), 'Libre Caslon Text', Georgia, serif;
+  --font-display: var(--font-fraktur), 'UnifrakturMaguntia', serif;
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+}
+
+:root {
+  color-scheme: light;
+  --background: #f2eee3;
+  --foreground: #141414;
+  --card: #f2eee3;
+  --card-foreground: #141414;
+  --popover: #f2eee3;
+  --popover-foreground: #141414;
+  --primary: #141414;
+  --primary-foreground: #f2eee3;
+  --secondary: #e6e1d3;
+  --secondary-foreground: #141414;
+  --muted: #e6e1d3;
+  --muted-foreground: #55524b;
+  --accent: #e6e1d3;
+  --accent-foreground: #141414;
+  --destructive: #141414;
+  --border: #141414;
+  --input: #141414;
+  --ring: #141414;
+  --radius: 0rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-serif;
+  }
+}
+
+.drop-cap::first-letter {
+  float: left;
+  font-family: var(--font-display);
+  font-size: 4.5rem;
+  line-height: 0.85;
+  padding: 0.35rem 0.5rem 0 0;
+}
