@@ -33,6 +33,18 @@ function SourceColumn({ source, first }: { source: SourceFeed; first: boolean })
         <ol className="flex flex-col">
           {source.headlines.map((item, i) => (
             <li key={item.link} className={`flex flex-col gap-1 py-3 ${i > 0 ? 'border-t border-foreground/20' : 'pt-0'}`}>
+              {i === 0 && item.image && (
+                <a href={item.link} target="_blank" rel="noopener noreferrer" tabIndex={-1} aria-hidden="true" className="mb-2 block border border-foreground">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- remote images come from many outlet CDNs */}
+                  <img
+                    src={item.image}
+                    alt=""
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="aspect-[3/2] w-full object-cover grayscale contrast-125"
+                  />
+                </a>
+              )}
               <a
                 href={item.link}
                 target="_blank"

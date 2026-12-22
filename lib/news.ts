@@ -1,6 +1,7 @@
 export type Headline = {
   title: string
   link: string
+  image: string | null
   publishedAt: string | null
 }
 
@@ -99,6 +100,20 @@ function isSafeLink(link: string) {
   }
 }
 
+function readImage(item: string): string | null {
+  const candidates = [
+    ...item.matchAll(/<media:(?:content|thumbnail)[^>]*\burl=["']([^"']+)["']/gi),
+    ...item.matchAll(/<enclosure[^>]*\burl=["']([^"']+)["'][^>]*type=["']image/gi),
+    ...decodeEntities(item).matchAll(/<img[^>]*\bsrc=["']([^"']+)["']/gi),
+  ].map((m) => decodeEntities(m[1]))
+
+  // NPR embeds a 1px tracking pixel alongside the real photo.
+  const url = candidates.find((src) => isSafeLink(src) && !/tracking|pixel/i.test(src))
+  if (!url) return null
+  // BBC thumbnails default to 240px wide; request a sharper rendition.
+  return url.replace(/(ichef\.bbci\.co\.uk\/ace\/standard\/)240\//, '$1480/')
+}
+
 function parseItems(xml: string, source: SourceConfig): Headline[] {
   const items = xml.match(/<item[\s>][\s\S]*?<\/item>/gi) ?? []
   const seen = new Set<string>()
@@ -124,6 +139,7 @@ function parseItems(xml: string, source: SourceConfig): Headline[] {
     headlines.push({
       title,
       link,
+      image: readImage(item),
       publishedAt: parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString() : null,
     })
   }
